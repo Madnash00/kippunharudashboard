@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>K-ippun Haru | Retail Dashboard v4.4</title>
+<title>K-ippun Haru | Retail Dashboard v4.5</title>
 <style>
 :root {
   --bg:#f5f3ef;
@@ -810,7 +810,7 @@ body {
       </div>
     </div>
     <div class="header-meta">
-      <span class="pill version-pill">Versione 4.4</span>
+      <span class="pill version-pill">Versione 4.5</span>
       <span class="pill" id="metaRows">Righe origine: —</span>
       <span class="pill" id="metaRange">Periodo dati: —</span>
       <span class="pill" id="metaPivot">Oggi pivot: —</span>
@@ -828,7 +828,7 @@ body {
     <div class="drive-sync-info">
       <span class="drive-dot busy" id="driveSyncDot" aria-hidden="true"></span>
       <div class="drive-sync-copy">
-        <strong>Google Drive · Retail + Stock</strong>
+        <strong>Drive · Retail + Stock</strong>
         <span id="driveSyncStatus">Connessione automatica a Google Drive in corso...</span>
       </div>
     </div>
@@ -868,14 +868,14 @@ body {
         </div>
         <div class="source-file-status" id="sourceFileStatus">Nessun file caricato: la dashboard mostra i dati dell'ultimo aggiornamento disponibile.</div>
         <div class="periods" id="periods">
-          <button class="period-btn active" data-period="ieri">IERI</button>
+          <button class="period-btn active" data-period="custom">CUSTOM DATE</button>
+          <button class="period-btn" data-period="ieri">IERI</button>
           <button class="period-btn" data-period="settimana">SETTIMANA</button>
           <button class="period-btn" data-period="mese">MESE</button>
           <button class="period-btn" data-period="anno">ANNO</button>
           <button class="period-btn" data-period="u7">ULTIMI 7 GG</button>
-          <button class="period-btn" data-period="custom">CUSTOM DATE</button>
         </div>
-        <div class="date-row" id="dateRow">
+        <div class="date-row visible" id="dateRow">
           <label>Da<input type="date" id="dateFrom"></label>
           <label>A<input type="date" id="dateTo"></label>
         </div>
@@ -1389,6 +1389,17 @@ body {
     }
   }
 
+  async function waitForReportLoaders(timeout=20000){
+    const started=Date.now();
+    while(typeof state.loaders.retail!=='function' || typeof state.loaders.stock!=='function'){
+      if(Date.now()-started>=timeout){
+        const missing=['retail','stock'].filter(type=>typeof state.loaders[type]!=='function');
+        throw new Error('Moduli report non pronti: '+missing.join(', ')+'.');
+      }
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+  }
+
   async function loadCached(type){
     const loader=state.loaders[type];
     if(typeof loader!=='function') return {loaded:false};
@@ -1679,7 +1690,7 @@ body {
       if(cached) state.cacheMeta[type]=cached;
       const remote=info.files&&info.files[type];
 
-      if(!force && remote && sameRemote(cached,remote)){
+      if(!force && remote && sameRemote(cached,remote) && state.cacheLoaded[type]){
         return {loaded:false,unchanged:true,meta:remote};
       }
       if(!remote) return {loaded:false,missing:true};
@@ -1735,7 +1746,8 @@ body {
 
     state.busy=true;
     try{
-      setStatus('Caricamento rapido dei dati locali...','busy');
+      await waitForReportLoaders();
+      setStatus('Precaricamento degli ultimi report Retail e Stock...','busy');
       await Promise.all(['retail','stock'].map(type=>loadCached(type)));
       await syncRemote(false);
     }catch(error){
@@ -1820,7 +1832,7 @@ META = normalizeDashboardStoreMetadata(META);
 const dayOrder = ['lunedì','martedì','mercoledì','giovedì','venerdì','sabato','domenica'];
 const monthNames = {'1':'Gennaio','2':'Febbraio','3':'Marzo','4':'Aprile','5':'Maggio','6':'Giugno','7':'Luglio','8':'Agosto','9':'Settembre','10':'Ottobre','11':'Novembre','12':'Dicembre'};
 let storeOrder = new Map(META.stores.map((s,i)=>[s,i]));
-let state = { period:'ieri', groupMode:'store', filters: {} };
+let state = { period:'custom', groupMode:'store', filters: {} };
 let currentTableRows = [];
 function buildFilterDefs() {
   return [
@@ -1901,13 +1913,13 @@ function updateFilterCount(box, def) {
   box.querySelector('.count').textContent = `${n}/${def.values.length}`;
 }
 function resetFilters() {
-  state.period = 'ieri';
+  state.period = 'custom';
   state.groupMode = 'store';
   document.getElementById('groupMode').value = 'store';
   document.getElementById('dateFrom').value = META.minDate;
   document.getElementById('dateTo').value = META.maxDate;
-  document.querySelectorAll('.period-btn').forEach(b=>b.classList.toggle('active', b.dataset.period==='ieri'));
-  document.getElementById('dateRow').classList.remove('visible');
+  document.querySelectorAll('.period-btn').forEach(b=>b.classList.toggle('active', b.dataset.period==='custom'));
+  document.getElementById('dateRow').classList.add('visible');
   filterDefs.forEach(def=>{
     const box = document.querySelector(`.filter-box[data-id="${def.id}"]`);
     setFilter(def.id, def.defaultValues, box, def);
@@ -2174,10 +2186,10 @@ async function handleSourceFile(file, options={}) {
     META = meta;
     storeOrder = new Map(META.stores.map((s,i)=>[s,i]));
     filterDefs = buildFilterDefs();
-    state = { period:'ieri', groupMode:'store', filters: {} };
+    state = { period:'custom', groupMode:'store', filters: {} };
     document.getElementById('groupMode').value = 'store';
-    document.querySelectorAll('.period-btn').forEach(b=>b.classList.toggle('active', b.dataset.period==='ieri'));
-    document.getElementById('dateRow').classList.remove('visible');
+    document.querySelectorAll('.period-btn').forEach(b=>b.classList.toggle('active', b.dataset.period==='custom'));
+    document.getElementById('dateRow').classList.add('visible');
     initMeta();
     buildFilters();
     render();
